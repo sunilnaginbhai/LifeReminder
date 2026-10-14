@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Authentication Flow Documentation</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --dark: #172033;
+            --muted: #5b6475;
+            --background: #f5f7fb;
+            --card: #ffffff;
+            --border: #dbe2ee;
+            --danger: #b42318;
+            --success: #067647;
+            --code: #111827;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            color: var(--dark);
+            background: var(--background);
+            font-family: Arial, Helvetica, sans-serif;
+            line-height: 1.6;
+        }
+
+        header {
+            padding: 48px 20px;
+            color: #ffffff;
+            background: linear-gradient(135deg, #1d4ed8, #1e3a8a);
+        }
+
+        header,
+        main {
+            padding-left: max(20px, calc((100% - 1100px) / 2));
+            padding-right: max(20px, calc((100% - 1100px) / 2));
+        }
+
+        h1,
+        h2,
+        h3 {
+            line-height: 1.25;
+        }
+
+        h1 {
+            margin: 0 0 10px;
+            font-size: 2.2rem;
+        }
+
+        header p {
+            max-width: 760px;
+            margin: 0;
+            opacity: 0.92;
+        }
+
+        main {
+            padding-top: 30px;
+            padding-bottom: 50px;
+        }
+
+        section,
+        .summary {
+            margin-bottom: 24px;
+            padding: 24px;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(23, 32, 51, 0.04);
+        }
+
+        h2 {
+            margin-top: 0;
+            color: #1e40af;
+        }
+
+        h3 {
+            margin-bottom: 6px;
+        }
+
+        .summary {
+            border-left: 5px solid var(--success);
+        }
+
+        .problem {
+            border-left: 5px solid var(--danger);
+        }
+
+        .fix {
+            border-left: 5px solid var(--success);
+        }
+
+        .status {
+            display: inline-block;
+            padding: 3px 9px;
+            color: #ffffff;
+            background: var(--success);
+            border-radius: 999px;
+            font-size: 0.82rem;
+            font-weight: bold;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th,
+        td {
+            padding: 12px;
+            text-align: left;
+            vertical-align: top;
+            border-bottom: 1px solid var(--border);
+        }
+
+        th {
+            color: #ffffff;
+            background: #1e3a8a;
+        }
+
+        code,
+        pre {
+            font-family: Consolas, "Courier New", monospace;
+        }
+
+        code {
+            padding: 2px 5px;
+            color: var(--code);
+            background: #eef2ff;
+            border-radius: 4px;
+        }
+
+        pre {
+            overflow-x: auto;
+            padding: 16px;
+            color: #e5e7eb;
+            background: #111827;
+            border-radius: 8px;
+        }
+
+        li {
+            margin-bottom: 8px;
+        }
+
+        .note {
+            padding: 14px 16px;
+            background: #fff7ed;
+            border-left: 4px solid #f97316;
+        }
+
+        @media (max-width: 700px) {
+            h1 {
+                font-size: 1.8rem;
+            }
+
+            section,
+            .summary {
+                padding: 18px;
+            }
+
+            table {
+                display: block;
+                overflow-x: auto;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Authentication Flow Documentation</h1>
+        <p>
+            Documentation for the problems found and corrections made in the
+            GenAI Resume Project backend authentication system.
+        </p>
+    </header>
+
+    <main>
+        <div class="summary">
+            <h2>Overview</h2>
+            <p>
+                The authentication system contains registration, login, access-token
+                protection, refresh-token rotation, and a current-user endpoint.
+                The flow was inspected end to end and the corrections below were
+                applied to make the routes work consistently and safely.
+            </p>
+            <p><span class="status">Corrections applied</span></p>
+        </div>
+
+        <section>
+            <h2>Authentication flow after the fixes</h2>
+            <ol>
+                <li>The user registers or logs in with an email and password.</li>
+                <li>The server returns a short-lived access token in the JSON response.</li>
+                <li>The server stores a seven-day refresh token in an HTTP-only cookie.</li>
+                <li>The client sends the access token as <code>Authorization: Bearer &lt;token&gt;</code> to call protected routes.</li>
+                <li>The client calls <code>POST /api/auth/refresh</code> when the access token expires.</li>
+                <li>The server validates the refresh token, rotates it, and returns a new access token.</li>
+            </ol>
+        </section>
+
+        <section>
+            <h2>Problems found and corrections</h2>
+
+            <article class="problem">
+                <h3>1. Refresh-token function name did not match its export</h3>
+                <p>
+                    The utility exported <code>ReadRefreshToken</code>, but the
+                    controller called <code>readRefreshToken</code>. JavaScript is
+                    case-sensitive, so the function was undefined. The controller
+                    caught the resulting runtime error and incorrectly returned an
+                    invalid refresh-token response.
+                </p>
+            </article>
+
+            <article class="problem">
+                <h3>2. The controller used the wrong model variable</h3>
+                <p>
+                    The model was imported as <code>UserModel</code>, but the refresh
+                    controller used <code>userModel</code>. This caused another
+                    runtime error during refresh-token validation and database
+                    updates.
+                </p>
+            </article>
+
+            <article class="problem">
+                <h3>3. The protected route imported a non-existent middleware path</h3>
+                <p>
+                    The route imported
+                    <code>../middleware/auth.middleware.js</code>, while the actual
+                    file was located in the <code>middlewares</code> folder and had
+                    the filename <code>auth.middewares.js</code>. The import path was
+                    corrected so the application can load the auth routes.
+                </p>
+            </article>
+
+            <article class="problem">
+                <h3>4. The access-token middleware verified the wrong token type</h3>
+                <p>
+                    The <code>/api/auth/me</code> route receives an access token, but
+                    the middleware verified it with <code>ReadRefreshToken</code>.
+                    Access and refresh tokens use different secrets and lifetimes.
+                    The middleware now uses <code>ReadAccessToken</code> and the
+                    access-token secret.
+                </p>
+            </article>
+
+            <article class="problem">
+                <h3>5. The current-user controller was not imported</h3>
+                <p>
+                    The <code>/me</code> route referenced
+                    <code>authMeController</code> without importing it from the
+                    controller file. The missing import was added.
+                </p>
+            </article>
+
+            <article class="problem">
+                <h3>6. Authorization header validation was incomplete</h3>
+                <p>
+                    The middleware previously extracted the second word from any
+                    authorization header. It now requires the standard format:
+                    <code>Bearer &lt;access-token&gt;</code>. Missing or malformed
+                    headers receive a clear <code>401 Unauthorized</code> response.
+                </p>
+            </article>
+
+            <article class="problem">
+                <h3>7. Email values were not normalized</h3>
+                <p>
+                    Email addresses can contain accidental spaces or uppercase
+                    letters. The validators now use <code>trim()</code> and
+                    <code>normalizeEmail()</code>. This makes registration and login
+                    behave consistently for values such as
+                    <code> User@Example.com </code>.
+                </p>
+            </article>
+
+            <article class="problem">
+                <h3>8. Duplicate emails were not protected at the schema level</h3>
+                <p>
+                    The user model now marks email as <code>unique</code>,
+                    <code>lowercase</code>, and <code>trim</code>. This supports
+                    consistent identity lookup and creates a database uniqueness
+                    constraint. Existing duplicate records should be cleaned before
+                    relying on the new unique index.
+                </p>
+            </article>
+
+            <article class="problem">
+                <h3>9. Refresh-cookie options were too limited</h3>
+                <p>
+                    The refresh cookie was only marked as HTTP-only. It now also has
+                    <code>sameSite: "lax"</code>, a seven-day expiration, and
+                    <code>secure: true</code> in production. This helps protect the
+                    refresh token while still allowing local HTTP development.
+                </p>
+            </article>
+
+            <article class="problem">
+                <h3>10. Environment secrets were not ignored</h3>
+                <p>
+                    A <code>.gitignore</code> file was added for
+                    <code>.env</code>, environment variants, and
+                    <code>node_modules</code>. If the existing secrets were ever
+                    committed or shared, they must be rotated because ignoring the
+                    file does not remove secrets from repository history.
+                </p>
+            </article>
+        </section>
+
+        <section>
+            <h2>Files changed</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>File</th>
+                        <th>Purpose of the correction</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><code>controller/auth.controller.js</code></td>
+                        <td>Fixed refresh logic, model references, token rotation, and cookie options.</td>
+                    </tr>
+                    <tr>
+                        <td><code>utils/auth.utils.js</code></td>
+                        <td>Corrected the refresh-token error text.</td>
+                    </tr>
+                    <tr>
+                        <td><code>middlewares/auth.middewares.js</code></td>
+                        <td>Verified access tokens and validated Bearer authorization headers.</td>
+                    </tr>
+                    <tr>
+                        <td><code>routes/auth.routes.js</code></td>
+                        <td>Fixed middleware import, controller import, and route documentation.</td>
+                    </tr>
+                    <tr>
+                        <td><code>validators/auth.validators.js</code></td>
+                        <td>Normalized email values during registration and login validation.</td>
+                    </tr>
+                    <tr>
+                        <td><code>model/auth.model.js</code></td>
+                        <td>Added normalized, unique email configuration and corrected schema naming.</td>
+                    </tr>
+                    <tr>
+                        <td><code>.gitignore</code></td>
+                        <td>Prevents local secrets and dependencies from being committed.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <section>
+            <h2>How to test the corrected API</h2>
+
+            <h3>Register</h3>
+            <pre>POST http://localhost:3000/api/auth/register
+Content-Type: application/json
+
+{
+  "name": "Test User",
+  "email": "test@example.com",
+  "password": "password123"
+}</pre>
+
+            <h3>Login</h3>
+            <pre>POST http://localhost:3000/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "test@example.com",
+  "password": "password123"
+}</pre>
+
+            <h3>Get the current user</h3>
+            <pre>GET http://localhost:3000/api/auth/me
+Authorization: Bearer &lt;access-token-from-login&gt;</pre>
+
+            <h3>Refresh the access token</h3>
+            <p>
+                Call the refresh endpoint after login while preserving the
+                <code>refreshToken</code> cookie in Postman, Thunder Client, or a
+                browser client.
+            </p>
+            <pre>POST http://localhost:3000/api/auth/refresh</pre>
+
+            <h3>Expected invalid-token response</h3>
+            <pre>HTTP/1.1 401 Unauthorized
+
+{
+  "message": "Invalid refresh token"
+}</pre>
+        </section>
+
+        <section>
+            <h2>Verification performed</h2>
+            <ul>
+                <li>All changed JavaScript files passed Node syntax checks.</li>
+                <li>The auth routes imported successfully.</li>
+                <li>Workspace diagnostics reported no errors in the changed files.</li>
+            </ul>
+            <div class="note">
+                Security reminder: never publish the values in <code>.env</code>.
+                Rotate the access and refresh secrets if they have already been
+                exposed.
+            </div>
+        </section>
+    </main>
+</body>
+</html>
